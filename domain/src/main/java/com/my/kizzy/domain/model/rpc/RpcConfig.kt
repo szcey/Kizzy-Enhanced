@@ -58,4 +58,10 @@ data class RpcConfig(
     val partyMaxSize: String = "",
     @SerialName("platform")
     val platform: String = "",
+    // Rotating texts for the state line: one text per line, shown one after another.
+    @SerialName("rotating_texts")
+    val rotatingTexts: String = "",
+    // Seconds between each text change (default 20, minimum 10).
+    @SerialName("rotate_seconds")
+    val rotateSeconds: String = "",
 )
