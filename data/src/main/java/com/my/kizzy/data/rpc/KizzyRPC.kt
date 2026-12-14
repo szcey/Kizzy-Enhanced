@@ -289,7 +289,23 @@ class KizzyRPC(
     }
 
     suspend fun build() {
-        presence = Presence(
+        presence = buildPresence()
+        connectToWebSocket()
+    }
+
+    /**
+     * Re-sends the current presence with only the state line changed.
+     * Uses the exact same payload as [build], so nothing else in the presence changes.
+     */
+    suspend fun updateState(newState: String?) {
+        if (!::presence.isInitialized) return
+        state = newState
+        presence = buildPresence()
+        discordWebSocket.sendActivity(presence)
+    }
+
+    private suspend fun buildPresence(): Presence {
+        return Presence(
             activities = listOf(
                 Activity(
                     name = activityName,
@@ -318,7 +334,6 @@ class KizzyRPC(
             since = startTimestamps.takeIf { startTimestamps != null }?: System.currentTimeMillis(),
             status = status
         )
-        connectToWebSocket()
     }
     private suspend fun connectToWebSocket() {
         if (!isUserTokenValid())
