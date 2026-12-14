@@ -20,8 +20,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.PowerManager.WakeLock
-import com.my.kizzy.data.rpc.CommonRpc
-import com.my.kizzy.data.rpc.Timestamps
 import com.my.kizzy.data.utils.toRpcImage
 import com.my.kizzy.domain.model.rpc.RpcConfig
 import com.my.kizzy.feature_rpc_base.Constants
@@ -138,31 +136,15 @@ class CustomRpcService : Service() {
         val config = rpcData ?: return
         val texts = rotatingTexts(config)
         if (texts.size < 2) return
-        val intervalMs = (config.rotateSeconds.toLongOrNull() ?: 20L).coerceAtLeast(10L) * 1000L
+        val intervalMs = (config.rotateSeconds.toLongOrNull() ?: 20L).coerceAtLeast(5L) * 1000L
 
         rotationJob = scope.launch {
             // The first text is already sent with the initial presence.
             var index = 1
             while (isActive) {
                 delay(intervalMs)
-                val start = config.timestampsStart.toLongOrNull()
-                val stop = config.timestampsStop.toLongOrNull()
                 try {
-                    kizzyRPC.updateRPC(
-                        commonRpc = CommonRpc(
-                            name = config.name,
-                            type = config.type.toIntOrNull() ?: 0,
-                            details = config.details.ifEmpty { null },
-                            state = texts[index % texts.size],
-                            largeImage = config.largeImg.toRpcImage(),
-                            smallImage = config.smallImg.toRpcImage(),
-                            largeText = config.largeText,
-                            smallText = config.smallText,
-                            time = if (start != null || stop != null) Timestamps(start, stop) else null,
-                            platform = config.platform.ifEmpty { null }
-                        ),
-                        enableTimestamps = start != null || stop != null
-                    )
+                    kizzyRPC.updateState(texts[index % texts.size])
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                     throw e
                 } catch (_: Exception) {
