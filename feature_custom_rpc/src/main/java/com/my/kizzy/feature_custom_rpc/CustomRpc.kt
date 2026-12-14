@@ -271,6 +271,30 @@ private fun RpcTextFieldsColumn(
             }
 
             item {
+                RpcField(
+                    value = rotatingTexts, label = R.string.rotating_texts
+                ) {
+                    onEvent(UiEvent.SetFieldsFromConfig(uiState.rpcConfig.copy(rotatingTexts = it)))
+                }
+            }
+
+            item {
+                AnimatedVisibility(visible = rotatingTexts.isNotBlank()) {
+                    RpcField(
+                        value = rotateSeconds,
+                        label = R.string.rotate_seconds,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    ) {
+                        onEvent(
+                            UiEvent.SetFieldsFromConfig(
+                                uiState.rpcConfig.copy(rotateSeconds = it.filter { c -> c.isDigit() })
+                            )
+                        )
+                    }
+                }
+            }
+
+            item {
                 Row {
                     RpcField(
                         value = partyCurrentSize,
