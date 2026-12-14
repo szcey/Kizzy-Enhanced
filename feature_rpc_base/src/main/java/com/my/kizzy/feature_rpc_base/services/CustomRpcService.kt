@@ -20,6 +20,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.PowerManager.WakeLock
+import com.my.kizzy.data.rpc.CommonRpc
+import com.my.kizzy.data.rpc.Timestamps
 import com.my.kizzy.data.utils.toRpcImage
 import com.my.kizzy.domain.model.rpc.RpcConfig
 import com.my.kizzy.feature_rpc_base.Constants
@@ -27,7 +29,10 @@ import com.my.kizzy.feature_rpc_base.setLargeIcon
 import com.my.kizzy.resources.R
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -36,6 +41,7 @@ import javax.inject.Inject
 class CustomRpcService : Service() {
     private var rpcData: RpcConfig? = null
     private var wakeLock: WakeLock? = null
+    private var rotationJob: Job? = null
 
     @Inject
     lateinit var kizzyRPC: com.my.kizzy.data.rpc.KizzyRPC
@@ -100,7 +106,7 @@ class CustomRpcService : Service() {
                     rpcData?.let {
                         setName(it.name.ifEmpty { "" })
                         setDetails(it.details.ifEmpty { null })
-                        setState(it.state.ifEmpty { null })
+                        setState(rotatingTexts(it).firstOrNull() ?: it.state.ifEmpty { null })
                         setPartySize(it.partyCurrentSize.toIntOrNull(), it.partyMaxSize.toIntOrNull())
                         setStatus(it.status.ifEmpty { "online" })
                         setType(it.type.toIntOrNull() ?: 0)
@@ -117,12 +123,58 @@ class CustomRpcService : Service() {
                         build()
                     }
                 }
+                startRotation()
             }
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
+    private fun rotatingTexts(config: RpcConfig): List<String> =
+        config.rotatingTexts.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Cycles the user's own texts through the state line, if any were entered. */
+    private fun startRotation() {
+        rotationJob?.cancel()
+        val config = rpcData ?: return
+        val texts = rotatingTexts(config)
+        if (texts.size < 2) return
+        val intervalMs = (config.rotateSeconds.toLongOrNull() ?: 20L).coerceAtLeast(10L) * 1000L
+
+        rotationJob = scope.launch {
+            // The first text is already sent with the initial presence.
+            var index = 1
+            while (isActive) {
+                delay(intervalMs)
+                val start = config.timestampsStart.toLongOrNull()
+                val stop = config.timestampsStop.toLongOrNull()
+                try {
+                    kizzyRPC.updateRPC(
+                        commonRpc = CommonRpc(
+                            name = config.name,
+                            type = config.type.toIntOrNull() ?: 0,
+                            details = config.details.ifEmpty { null },
+                            state = texts[index % texts.size],
+                            largeImage = config.largeImg.toRpcImage(),
+                            smallImage = config.smallImg.toRpcImage(),
+                            largeText = config.largeText,
+                            smallText = config.smallText,
+                            time = if (start != null || stop != null) Timestamps(start, stop) else null,
+                            platform = config.platform.ifEmpty { null }
+                        ),
+                        enableTimestamps = start != null || stop != null
+                    )
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // keep rotating even if one update fails
+                }
+                index++
+            }
+        }
+    }
+
     override fun onDestroy() {
+        rotationJob?.cancel()
         scope.cancel()
         kizzyRPC.closeRPC()
         wakeLock?.let {
